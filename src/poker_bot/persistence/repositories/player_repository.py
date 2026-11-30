@@ -46,3 +46,14 @@ class PlayerRepository:
         balance = await cursor.fetchone()
 
         return balance["balance"] if balance is not None else None
+
+    async def update_balance(self, guild_id: int, user_id: int, balance: int):
+        
+        await self.database.connection.execute(
+            """
+            UPDATE players
+            SET balance = ?
+            WHERE guild_id = ? AND user_id = ?
+            """,
+            (balance, guild_id, user_id)
+        )
