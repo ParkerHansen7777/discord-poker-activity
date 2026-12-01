@@ -33,8 +33,8 @@ class LoanRepository:
             (loan_id,)
         )
 
-        loan = await cursor.fetchone()
-        return loan
+        return await cursor.fetchone()
+        
 
     async def get_active_loans(self, guild_id: int, user_id: int):
         cursor = await self.database.connection.execute(
@@ -42,8 +42,7 @@ class LoanRepository:
             (guild_id, user_id, "active")
         )
 
-        loans = await cursor.fetchall()
-        return loans
+        return await cursor.fetchall()
         
 
     async def update_loan(self, loan_id: int, remaining_principal: int, accrued_interest: int, last_interest_at: str):
@@ -61,3 +60,11 @@ class LoanRepository:
             "UPDATE loans SET status = ?, paid_at = ? WHERE loan_id = ?",
             ("paid", timestamp, loan_id)
         )
+
+    async def get_all_active_loans(self):
+        cursor = await self.database.connection.execute(
+            "SELECT * FROM loans WHERE status = ?",
+            ("active",)
+        )
+
+        return await cursor.fetchall()

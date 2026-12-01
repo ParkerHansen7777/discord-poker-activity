@@ -1,9 +1,6 @@
-
 import asyncio
 import sqlite3
-
 import pytest
-
 from poker_bot.persistence.database import Database
 from poker_bot.persistence.repositories.transaction_repository import TransactionRepository
 

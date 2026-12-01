@@ -1,10 +1,10 @@
-
 import asyncio
-
 import pytest
-
 from poker_bot.persistence.database import Database
+from poker_bot.persistence.repositories.player_repository import PlayerRepository
+from poker_bot.persistence.repositories.server_repository import ServerRepository 
 from poker_bot.persistence.repositories.loan_repository import LoanRepository
+
 
 
 async def setup_repository(tmp_path):
@@ -176,5 +176,96 @@ def test_mark_loan_paid(tmp_path):
         assert loan["paid_at"] is not None
 
         await db.close()
+
+    asyncio.run(run_test())
+
+
+def test_get_all_active_loans_returns_loans_across_players_and_servers(tmp_path):
+    async def run_test():
+        db = Database(tmp_path / "test.db")
+        await db.initialize()
+
+        server_repository = ServerRepository(db)
+        player_repository = PlayerRepository(db)
+        loan_repository = LoanRepository(db)
+
+        try:
+            await server_repository.create_server(123)
+            await server_repository.create_server(456)
+
+            await player_repository.create_player(123, 111, 1000)
+            await player_repository.create_player(123, 222, 1000)
+            await player_repository.create_player(456, 333, 1000)
+
+            loan_1 = await loan_repository.create_loan(123, 111, 500, 500)
+            loan_2 = await loan_repository.create_loan(123, 222, 700, 500)
+            loan_3 = await loan_repository.create_loan(456, 333, 900, 500)
+
+            await db.connection.commit()
+
+            loans = await loan_repository.get_all_active_loans()
+
+            loan_ids = {loan["loan_id"] for loan in loans}
+
+            assert loan_ids == {loan_1, loan_2, loan_3}
+            assert len(loans) == 3
+
+        finally:
+            await db.close()
+
+    asyncio.run(run_test())
+
+
+def test_get_all_active_loans_excludes_paid_loans(tmp_path):
+    async def run_test():
+        db = Database(tmp_path / "test.db")
+        await db.initialize()
+
+        server_repository = ServerRepository(db)
+        player_repository = PlayerRepository(db)
+        loan_repository = LoanRepository(db)
+
+        try:
+            await server_repository.create_server(123)
+            await player_repository.create_player(123, 111, 1000)
+
+            active_loan_id = await loan_repository.create_loan(
+                123, 111, 500, 500
+            )
+
+            paid_loan_id = await loan_repository.create_loan(
+                123, 111, 700, 500
+            )
+
+            await loan_repository.mark_loan_paid(paid_loan_id)
+            await db.connection.commit()
+
+            loans = await loan_repository.get_all_active_loans()
+
+            loan_ids = {loan["loan_id"] for loan in loans}
+
+            assert loan_ids == {active_loan_id}
+            assert len(loans) == 1
+
+        finally:
+            await db.close()
+
+    asyncio.run(run_test())
+
+
+def test_get_all_active_loans_returns_empty_list_when_no_active_loans(tmp_path):
+    async def run_test():
+        db = Database(tmp_path / "test.db")
+        await db.initialize()
+
+        loan_repository = LoanRepository(db)
+
+        try:
+            loans = await loan_repository.get_all_active_loans()
+
+            assert loans == []
+
+        finally:
+            await db.close()
 
     asyncio.run(run_test())

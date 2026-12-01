@@ -3,6 +3,8 @@ from poker_bot.persistence.repositories.player_repository import PlayerRepositor
 from poker_bot.persistence.repositories.server_repository import ServerRepository
 from poker_bot.persistence.repositories.loan_repository import LoanRepository
 from poker_bot.persistence.repositories.transaction_repository import TransactionRepository
+from datetime import datetime, timezone, timedelta
+import math
 
 class LoanService:
 
@@ -57,6 +59,40 @@ class LoanService:
             for loan in loans
         )
 
+    async def accrue_interest(self):
+        timestamp = datetime.now(timezone.utc)
+        week = timedelta(weeks=1)
+        await self.database.connection.execute("BEGIN IMMEDIATE")
+
+        try:
+        
+            loans = await self.loan_repository.get_all_active_loans()
+
+            for loan in loans:
+                last_interest_at = datetime.fromisoformat(loan["last_interest_at"])
+                diff = timestamp - last_interest_at
+
+                weeks_elapsed = diff // week
+                if weeks_elapsed == 0:
+                    continue
+
+                accrued_interest = loan["accrued_interest"]
+                while weeks_elapsed > 0:
+                    last_interest_at += week
+                    
+                    
+                    total_debt = loan["remaining_principal"] + accrued_interest
+                    weekly_interest = math.ceil(total_debt * loan["interest_rate_bps"] / 10000)
+                    accrued_interest += weekly_interest
+                    weeks_elapsed -=1
+
+                await self.loan_repository.update_loan(loan["loan_id"], loan["remaining_principal"], accrued_interest, last_interest_at.isoformat())
+
+            await self.database.connection.commit()
+
+        except Exception:
+            await self.database.connection.rollback()
+            raise
         
 
     

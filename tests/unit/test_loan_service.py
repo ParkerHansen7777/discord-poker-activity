@@ -1,6 +1,9 @@
-
 import asyncio
 import pytest
+
+from datetime import datetime, timezone, timedelta
+
+import poker_bot.application.services.loan_service as loan_service_module
 
 from poker_bot.persistence.database import Database
 from poker_bot.persistence.repositories.player_repository import PlayerRepository
@@ -12,6 +15,19 @@ from poker_bot.application.services.loan_service import LoanService
 
 GUILD_ID = 123
 USER_ID = 456
+
+
+class FrozenDateTime(datetime):
+    current_time = datetime(
+        2026, 1, 22, 12, 0, tzinfo=timezone.utc
+    )
+
+    @classmethod
+    def now(cls, tz=None):
+        if tz is None:
+            return cls.current_time.replace(tzinfo=None)
+
+        return cls.current_time.astimezone(tz)
 
 
 async def create_service(tmp_path):
@@ -44,6 +60,10 @@ async def create_service(tmp_path):
         transaction_repository
     )
 
+
+# --------------------------------------------------
+# Loan creation tests
+# --------------------------------------------------
 
 def test_create_loan(tmp_path):
     async def run_test():
@@ -312,6 +332,413 @@ def test_create_loan_rolls_back_when_transaction_creation_fails(
                 if record["transaction_type"] == "loan_disbursement"
             ]
             assert loan_transactions == []
+        finally:
+            await db.close()
+
+    asyncio.run(run_test())
+
+
+# --------------------------------------------------
+# Interest accrual tests
+# --------------------------------------------------
+
+def test_accrue_interest_does_nothing_before_one_week(
+    tmp_path, monkeypatch
+):
+    async def run_test():
+        db, service, players, servers, loans, transactions = (
+            await create_service(tmp_path)
+        )
+
+        try:
+            loan_id = await loans.create_loan(
+                GUILD_ID, USER_ID, 1000, 500
+            )
+
+            start_time = FrozenDateTime.current_time - timedelta(days=6)
+
+            await loans.update_loan(
+                loan_id, 1000, 0, start_time.isoformat()
+            )
+            await db.connection.commit()
+
+            monkeypatch.setattr(
+                loan_service_module, "datetime", FrozenDateTime
+            )
+
+            await service.accrue_interest()
+
+            loan = await loans.get_loan(loan_id)
+
+            assert loan["accrued_interest"] == 0
+            assert loan["last_interest_at"] == start_time.isoformat()
+
+        finally:
+            await db.close()
+
+    asyncio.run(run_test())
+
+
+def test_accrue_interest_for_one_week(tmp_path, monkeypatch):
+    async def run_test():
+        db, service, players, servers, loans, transactions = (
+            await create_service(tmp_path)
+        )
+
+        try:
+            loan_id = await loans.create_loan(
+                GUILD_ID, USER_ID, 1000, 500
+            )
+
+            start_time = FrozenDateTime.current_time - timedelta(days=7)
+
+            await loans.update_loan(
+                loan_id, 1000, 0, start_time.isoformat()
+            )
+            await db.connection.commit()
+
+            monkeypatch.setattr(
+                loan_service_module, "datetime", FrozenDateTime
+            )
+
+            await service.accrue_interest()
+
+            loan = await loans.get_loan(loan_id)
+
+            assert loan["accrued_interest"] == 50
+            assert loan["remaining_principal"] == 1000
+            assert loan["last_interest_at"] == (
+                start_time + timedelta(days=7)
+            ).isoformat()
+
+        finally:
+            await db.close()
+
+    asyncio.run(run_test())
+
+
+def test_accrue_interest_compounds_over_multiple_weeks(
+    tmp_path, monkeypatch
+):
+    async def run_test():
+        db, service, players, servers, loans, transactions = (
+            await create_service(tmp_path)
+        )
+
+        try:
+            loan_id = await loans.create_loan(
+                GUILD_ID, USER_ID, 1000, 500
+            )
+
+            start_time = FrozenDateTime.current_time - timedelta(days=14)
+
+            await loans.update_loan(
+                loan_id, 1000, 0, start_time.isoformat()
+            )
+            await db.connection.commit()
+
+            monkeypatch.setattr(
+                loan_service_module, "datetime", FrozenDateTime
+            )
+
+            await service.accrue_interest()
+
+            loan = await loans.get_loan(loan_id)
+
+            # Week 1: 1000 * 5% = 50
+            # Week 2: 1050 * 5% = 52.5, rounded up to 53
+            assert loan["accrued_interest"] == 103
+            assert loan["remaining_principal"] == 1000
+
+            assert loan["last_interest_at"] == (
+                start_time + timedelta(days=14)
+            ).isoformat()
+
+        finally:
+            await db.close()
+
+    asyncio.run(run_test())
+
+
+def test_accrue_interest_rounds_fractional_interest_up(
+    tmp_path, monkeypatch
+):
+    async def run_test():
+        db, service, players, servers, loans, transactions = (
+            await create_service(tmp_path)
+        )
+
+        try:
+            loan_id = await loans.create_loan(
+                GUILD_ID, USER_ID, 101, 500
+            )
+
+            start_time = FrozenDateTime.current_time - timedelta(days=7)
+
+            await loans.update_loan(
+                loan_id, 101, 0, start_time.isoformat()
+            )
+            await db.connection.commit()
+
+            monkeypatch.setattr(
+                loan_service_module, "datetime", FrozenDateTime
+            )
+
+            await service.accrue_interest()
+
+            loan = await loans.get_loan(loan_id)
+
+            # 101 * 5% = 5.05, rounded up to 6.
+            assert loan["accrued_interest"] == 6
+
+        finally:
+            await db.close()
+
+    asyncio.run(run_test())
+
+
+def test_accrue_interest_preserves_partial_weeks(
+    tmp_path, monkeypatch
+):
+    async def run_test():
+        db, service, players, servers, loans, transactions = (
+            await create_service(tmp_path)
+        )
+
+        try:
+            loan_id = await loans.create_loan(
+                GUILD_ID, USER_ID, 1000, 500
+            )
+
+            start_time = FrozenDateTime.current_time - timedelta(days=10)
+
+            await loans.update_loan(
+                loan_id, 1000, 0, start_time.isoformat()
+            )
+            await db.connection.commit()
+
+            monkeypatch.setattr(
+                loan_service_module, "datetime", FrozenDateTime
+            )
+
+            await service.accrue_interest()
+
+            loan = await loans.get_loan(loan_id)
+
+            assert loan["accrued_interest"] == 50
+
+            # Only seven days should have been consumed.
+            assert loan["last_interest_at"] == (
+                start_time + timedelta(days=7)
+            ).isoformat()
+
+            # Three days remain. A second run must not charge again.
+            await service.accrue_interest()
+
+            loan = await loans.get_loan(loan_id)
+
+            assert loan["accrued_interest"] == 50
+            assert loan["last_interest_at"] == (
+                start_time + timedelta(days=7)
+            ).isoformat()
+
+        finally:
+            await db.close()
+
+    asyncio.run(run_test())
+
+
+def test_accrue_interest_processes_multiple_players_and_servers(
+    tmp_path, monkeypatch
+):
+    async def run_test():
+        db, service, players, servers, loans, transactions = (
+            await create_service(tmp_path)
+        )
+
+        try:
+            await servers.create_server(789)
+            await players.create_player(789, 999, 1000)
+            await players.create_player(GUILD_ID, 999, 1000)
+
+            loan_1 = await loans.create_loan(
+                GUILD_ID, USER_ID, 1000, 500
+            )
+            loan_2 = await loans.create_loan(
+                GUILD_ID, 999, 2000, 500
+            )
+            loan_3 = await loans.create_loan(
+                789, 999, 500, 500
+            )
+
+            start_time = FrozenDateTime.current_time - timedelta(days=7)
+
+            for loan_id, principal in [
+                (loan_1, 1000),
+                (loan_2, 2000),
+                (loan_3, 500),
+            ]:
+                await loans.update_loan(
+                    loan_id, principal, 0, start_time.isoformat()
+                )
+
+            await db.connection.commit()
+
+            monkeypatch.setattr(
+                loan_service_module, "datetime", FrozenDateTime
+            )
+
+            await service.accrue_interest()
+
+            loan_1_data = await loans.get_loan(loan_1)
+            loan_2_data = await loans.get_loan(loan_2)
+            loan_3_data = await loans.get_loan(loan_3)
+
+            assert loan_1_data["accrued_interest"] == 50
+            assert loan_2_data["accrued_interest"] == 100
+            assert loan_3_data["accrued_interest"] == 25
+
+        finally:
+            await db.close()
+
+    asyncio.run(run_test())
+
+
+def test_accrue_interest_excludes_paid_loans(tmp_path, monkeypatch):
+    async def run_test():
+        db, service, players, servers, loans, transactions = (
+            await create_service(tmp_path)
+        )
+
+        try:
+            loan_id = await loans.create_loan(
+                GUILD_ID, USER_ID, 1000, 500
+            )
+
+            start_time = FrozenDateTime.current_time - timedelta(days=14)
+
+            await loans.update_loan(
+                loan_id, 1000, 0, start_time.isoformat()
+            )
+            await loans.mark_loan_paid(loan_id)
+            await db.connection.commit()
+
+            monkeypatch.setattr(
+                loan_service_module, "datetime", FrozenDateTime
+            )
+
+            await service.accrue_interest()
+
+            loan = await loans.get_loan(loan_id)
+
+            assert loan["accrued_interest"] == 0
+            assert loan["status"] == "paid"
+            assert loan["last_interest_at"] == start_time.isoformat()
+
+        finally:
+            await db.close()
+
+    asyncio.run(run_test())
+
+
+def test_accrue_interest_does_not_charge_twice(
+    tmp_path, monkeypatch
+):
+    async def run_test():
+        db, service, players, servers, loans, transactions = (
+            await create_service(tmp_path)
+        )
+
+        try:
+            loan_id = await loans.create_loan(
+                GUILD_ID, USER_ID, 1000, 500
+            )
+
+            start_time = FrozenDateTime.current_time - timedelta(days=7)
+
+            await loans.update_loan(
+                loan_id, 1000, 0, start_time.isoformat()
+            )
+            await db.connection.commit()
+
+            monkeypatch.setattr(
+                loan_service_module, "datetime", FrozenDateTime
+            )
+
+            await service.accrue_interest()
+            await service.accrue_interest()
+
+            loan = await loans.get_loan(loan_id)
+
+            assert loan["accrued_interest"] == 50
+
+        finally:
+            await db.close()
+
+    asyncio.run(run_test())
+
+
+def test_accrue_interest_rolls_back_all_updates_on_failure(
+    tmp_path, monkeypatch
+):
+    async def run_test():
+        db, service, players, servers, loans, transactions = (
+            await create_service(tmp_path)
+        )
+
+        try:
+            loan_1 = await loans.create_loan(
+                GUILD_ID, USER_ID, 1000, 500
+            )
+            loan_2 = await loans.create_loan(
+                GUILD_ID, USER_ID, 2000, 500
+            )
+
+            start_time = FrozenDateTime.current_time - timedelta(days=7)
+
+            await loans.update_loan(
+                loan_1, 1000, 0, start_time.isoformat()
+            )
+            await loans.update_loan(
+                loan_2, 2000, 0, start_time.isoformat()
+            )
+            await db.connection.commit()
+
+            monkeypatch.setattr(
+                loan_service_module, "datetime", FrozenDateTime
+            )
+
+            original_update = loans.update_loan
+            call_count = 0
+
+            async def fail_on_second_update(*args, **kwargs):
+                nonlocal call_count
+                call_count += 1
+
+                if call_count == 2:
+                    raise RuntimeError("Simulated database failure")
+
+                return await original_update(*args, **kwargs)
+
+            monkeypatch.setattr(
+                loans, "update_loan", fail_on_second_update
+            )
+
+            with pytest.raises(
+                RuntimeError, match="Simulated database failure"
+            ):
+                await service.accrue_interest()
+
+            # Both loans should remain unchanged after rollback.
+            first_loan = await loans.get_loan(loan_1)
+            second_loan = await loans.get_loan(loan_2)
+
+            assert first_loan["accrued_interest"] == 0
+            assert second_loan["accrued_interest"] == 0
+
+            assert first_loan["last_interest_at"] == start_time.isoformat()
+            assert second_loan["last_interest_at"] == start_time.isoformat()
+
         finally:
             await db.close()
 
