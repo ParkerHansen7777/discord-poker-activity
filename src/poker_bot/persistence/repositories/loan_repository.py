@@ -10,7 +10,19 @@ class LoanRepository:
         timestamp = datetime.now(timezone.utc).isoformat()
 
         cursor = await self.database.connection.execute(
-            "INSERT INTO loans (guild_id, user_id, original_principal, remaining_principal, accrued_interest, interest_rate_bps, created_at, last_interest_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            """
+            INSERT INTO loans 
+            (guild_id,
+            user_id,
+            original_principal,
+            remaining_principal,
+            accrued_interest,
+            interest_rate_bps,
+            created_at,
+            last_interest_at,
+            status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
             (guild_id, user_id, principal, principal, 0, interest_rate_bps, timestamp, timestamp, "active")
         )
 
