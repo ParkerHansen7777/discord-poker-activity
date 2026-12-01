@@ -37,16 +37,50 @@ class TransactionRepository:
         )
         return await cursor.fetchone()
 
-    async def get_player_transactions(self, guild_id: int, user_id: int):
-        cursor = await self.database.connection.execute(
-            "SELECT * FROM transactions WHERE guild_id = ? AND (from_user_id = ? OR to_user_id = ?) ORDER BY created_at DESC, transaction_id DESC",
-            (guild_id, user_id, user_id)
-        )
+    async def get_player_transactions(
+        self,
+        guild_id: int,
+        user_id: int,
+        limit: int = 10,
+        offset: int = 0,
+        transaction_type: str | None = None
+    ):
+        query = """
+            SELECT * FROM transactions
+            WHERE guild_id = ?
+            AND (from_user_id = ? OR to_user_id = ?)
+        """
+        params = [guild_id, user_id, user_id]
+
+        if transaction_type is not None:
+            query += " AND transaction_type = ?"
+            params.append(transaction_type)
+
+        query += " ORDER BY created_at DESC, transaction_id DESC LIMIT ? OFFSET ?"
+        params.extend([limit, offset])
+
+        cursor = await self.database.connection.execute(query, params)
         return await cursor.fetchall()
 
-    async def get_server_transactions(self, guild_id: int):
-        cursor = await self.database.connection.execute(
-            "SELECT * FROM transactions WHERE guild_id = ? ORDER BY created_at DESC, transaction_id DESC",
-            (guild_id,)
-        )
+    async def get_server_transactions(
+        self,
+        guild_id: int,
+        limit: int = 10,
+        offset: int = 0,
+        transaction_type: str | None = None
+    ):
+        query = """
+            SELECT * FROM transactions
+            WHERE guild_id = ?
+        """
+        params = [guild_id]
+
+        if transaction_type is not None:
+            query += " AND transaction_type = ?"
+            params.append(transaction_type)
+
+        query += " ORDER BY created_at DESC, transaction_id DESC LIMIT ? OFFSET ?"
+        params.extend([limit, offset])
+
+        cursor = await self.database.connection.execute(query, params)
         return await cursor.fetchall()
