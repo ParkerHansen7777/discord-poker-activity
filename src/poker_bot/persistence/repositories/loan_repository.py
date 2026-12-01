@@ -38,7 +38,11 @@ class LoanRepository:
 
     async def get_active_loans(self, guild_id: int, user_id: int):
         cursor = await self.database.connection.execute(
-            "SELECT * FROM loans WHERE guild_id = ? AND user_id = ? AND status = ?",
+            """
+            SELECT * FROM loans 
+            WHERE guild_id = ? AND user_id = ? AND status = ?
+            ORDER BY created_at ASC
+            """,
             (guild_id, user_id, "active")
         )
 
