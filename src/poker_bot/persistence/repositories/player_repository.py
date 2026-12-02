@@ -57,3 +57,26 @@ class PlayerRepository:
             """,
             (balance, guild_id, user_id)
         )
+
+    async def count_players(self, guild_id: int):
+
+        cursor = await self.database.connection.execute(
+            """
+            SELECT COUNT(*) FROM players
+            WHERE guild_id = ?
+            """,
+            (guild_id,)
+        )
+        return (await cursor.fetchone())[0]
+
+    async def get_total_balance(self, guild_id: int):
+
+        cursor = await self.database.connection.execute(
+            """
+            SELECT COALESCE(sum(balance), 0) 
+            FROM players
+            WHERE guild_id = ?
+            """,
+            (guild_id,)
+        )
+        return (await cursor.fetchone())[0]

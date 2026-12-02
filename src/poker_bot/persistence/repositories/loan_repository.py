@@ -72,3 +72,17 @@ class LoanRepository:
         )
 
         return await cursor.fetchall()
+
+    async def get_total_outstanding_debt(self, guild_id: int):
+            
+        cursor = await self.database.connection.execute(
+            """
+            SELECT COALESCE(SUM(remaining_principal + accrued_interest), 0)
+            FROM loans
+            WHERE guild_id = ? AND status = ?
+            """,
+            (guild_id, "active")
+        )
+        
+        return (await cursor.fetchone())[0]
+            
