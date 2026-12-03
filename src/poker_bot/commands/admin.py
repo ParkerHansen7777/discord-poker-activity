@@ -66,3 +66,28 @@ class AdminCog(commands.Cog):
 
         except ValueError as error:
             await interaction.response.send_message(str(error), ephemeral=True)
+
+    @app_commands.command(name="server-summary", description="View server summary")
+    async def server_summary(self, interaction: discord.Interaction):
+        if not await self._validate_permission(interaction):
+            return
+
+        try:
+            summary = await self.bot.services.admin_service.get_server_summary(interaction.guild_id)
+            message = discord.Embed(title="Server Summary")
+            message.add_field(
+                name=f"{interaction.guild.name} Economy",
+                value=(
+                    f"Player count: {summary.player_count:,}\n"
+                    f"Total chips: {summary.total_chips:,}\n"
+                    f"Total debt: {summary.total_debt:,}\n"
+                    f"Net worth: {summary.net_worth:,}"
+                ),
+                inline=False
+            )
+            
+            await interaction.response.send_message(
+                embed=message
+            )
+        except ValueError as error:
+            await interaction.response.send_message(str(error), ephemeral=True)
