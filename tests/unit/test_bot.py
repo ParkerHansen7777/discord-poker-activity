@@ -1,118 +1,148 @@
-import asyncio
-import discord
+
+from unittest.mock import AsyncMock, MagicMock, call
+
 import pytest
+from discord.ext import commands
 
 from poker_bot.bot import PokerBot
-from poker_bot.dependencies import ServiceContainer
-from poker_bot.application.services.registration_service import RegistrationService
-from poker_bot.application.services.banking_service import BankingService
-from poker_bot.application.services.loan_service import LoanService
-from poker_bot.application.services.transaction_service import TransactionService
-from poker_bot.application.services.admin_service import AdminService
 
 
-def test_setup_hook_initializes_database(tmp_path):
-    async def run():
-        bot = PokerBot(str(tmp_path / "test.db"))
+@pytest.fixture
+def bot():
+    instance = PokerBot(database=":memory:")
 
-        try:
-            await bot.setup_hook()
+    # Replace the database with a mock so tests don't need a real connection.
+    instance.database = MagicMock()
+    instance.database.initialize = AsyncMock()
+    instance.database.close = AsyncMock()
 
-            assert bot.database.connection is not None
-        finally:
-            await bot.close()
-
-    asyncio.run(run())
+    return instance
 
 
-def test_setup_hook_builds_service_container(tmp_path):
-    async def run():
-        bot = PokerBot(str(tmp_path / "test.db"))
+@pytest.mark.asyncio
+async def test_setup_hook_initializes_database(bot, monkeypatch):
+    services = MagicMock()
+    build_services = MagicMock(return_value=services)
 
-        try:
-            await bot.setup_hook()
+    monkeypatch.setattr("poker_bot.bot.build_services", build_services)
 
-            assert isinstance(bot.services, ServiceContainer)
+    bot.load_extension = AsyncMock()
+    bot.tree.sync = AsyncMock()
 
-            assert isinstance(
-                bot.services.registration_service, RegistrationService
-            )
-            assert isinstance(
-                bot.services.banking_service, BankingService
-            )
-            assert isinstance(
-                bot.services.loan_service, LoanService
-            )
-            assert isinstance(
-                bot.services.transaction_service, TransactionService
-            )
-            assert isinstance(
-                bot.services.admin_service, AdminService
-            )
-        finally:
-            await bot.close()
+    await bot.setup_hook()
 
-    asyncio.run(run())
+    bot.database.initialize.assert_awaited_once()
+    build_services.assert_called_once_with(bot.database)
+    assert bot.services is services
 
 
-def test_database_remains_open_after_setup(tmp_path):
-    async def run():
-        bot = PokerBot(str(tmp_path / "test.db"))
+@pytest.mark.asyncio
+async def test_setup_hook_loads_all_extensions(bot, monkeypatch):
+    monkeypatch.setattr(
+        "poker_bot.bot.build_services",
+        MagicMock(return_value=MagicMock())
+    )
 
-        try:
-            await bot.setup_hook()
+    bot.load_extension = AsyncMock()
+    bot.tree.sync = AsyncMock()
 
-            assert bot.database.connection is not None
-            assert bot.services is not None
-        finally:
-            await bot.close()
+    await bot.setup_hook()
 
-    asyncio.run(run())
+    bot.load_extension.assert_has_awaits([
+        call("poker_bot.commands.registration"),
+        call("poker_bot.commands.banking"),
+        call("poker_bot.commands.loans"),
+        call("poker_bot.commands.transactions"),
+        call("poker_bot.commands.admin"),
+    ])
+
+    assert bot.load_extension.await_count == 5
 
 
-def test_close_closes_database(tmp_path, monkeypatch):
-    async def run():
-        bot = PokerBot(str(tmp_path / "test.db"))
-        parent_close_called = False
+@pytest.mark.asyncio
+async def test_setup_hook_syncs_commands(bot, monkeypatch):
+    monkeypatch.setattr(
+        "poker_bot.bot.build_services",
+        MagicMock(return_value=MagicMock())
+    )
 
-        async def fake_parent_close(self):
-            nonlocal parent_close_called
-            parent_close_called = True
+    bot.load_extension = AsyncMock()
+    bot.tree.sync = AsyncMock()
 
-        monkeypatch.setattr(discord.Client, "close", fake_parent_close)
+    await bot.setup_hook()
 
-        await bot.setup_hook()
+    bot.tree.sync.assert_awaited_once()
 
-        assert bot.database.connection is not None
 
+@pytest.mark.asyncio
+async def test_close_closes_database(bot):
+    await bot.close()
+
+    bot.database.close.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_close_closes_database_if_discord_shutdown_fails(
+    bot,
+    monkeypatch
+):
+    async def failing_close(self):
+        raise RuntimeError("Discord shutdown failed")
+
+    monkeypatch.setattr(commands.Bot, "close", failing_close)
+
+    with pytest.raises(RuntimeError, match="Discord shutdown failed"):
         await bot.close()
 
-        assert parent_close_called
-        assert bot.database.connection is None
-
-    asyncio.run(run())
+    bot.database.close.assert_awaited_once()
 
 
-def test_close_closes_database_if_parent_close_fails(tmp_path, monkeypatch):
-    async def run():
-        bot = PokerBot(str(tmp_path / "test.db"))
+@pytest.mark.asyncio
+async def test_setup_hook_loads_real_cogs_and_registers_commands():
+    bot = PokerBot(database=":memory:")
+    bot.tree.sync = AsyncMock()
 
-        async def failing_parent_close(self):
-            raise RuntimeError("Simulated Discord shutdown failure")
+    expected_cogs = {
+        "RegistrationCog",
+        "BankingCog",
+        "LoanCog",
+        "TransactionsCog",
+        "AdminCog",
+    }
 
-        monkeypatch.setattr(
-            discord.Client, "close", failing_parent_close
-        )
+    expected_commands = {
+        "register",
+        "balance",
+        "transfer",
+        "loan",
+        "repay",
+        "debt",
+        "history",
+        "grant",
+        "remove",
+        "server-summary",
+        "server-history",
+    }
 
+    try:
         await bot.setup_hook()
 
-        assert bot.database.connection is not None
+        # Verify all five Cogs were actually loaded.
+        loaded_cogs = {
+            cog.qualified_name for cog in bot.cogs.values()
+        }
+        assert loaded_cogs == expected_cogs
 
-        with pytest.raises(
-            RuntimeError, match="Simulated Discord shutdown failure"
-        ):
-            await bot.close()
+        # Verify all eleven slash commands were registered.
+        registered_commands = {
+            command.name for command in bot.tree.get_commands()
+        }
 
-        assert bot.database.connection is None
+        assert len(registered_commands) == 11
+        assert registered_commands == expected_commands
 
-    asyncio.run(run())
+        # Verify synchronization was requested.
+        bot.tree.sync.assert_awaited_once()
+
+    finally:
+        await bot.close()

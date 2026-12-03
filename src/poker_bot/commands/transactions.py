@@ -63,4 +63,5 @@ class TransactionsCog(commands.Cog):
         except ValueError as error:
             await interaction.response.send_message(str(error), ephemeral=True)
 
-            
+async def setup(bot: PokerBot):
+    await bot.add_cog(TransactionsCog(bot))
