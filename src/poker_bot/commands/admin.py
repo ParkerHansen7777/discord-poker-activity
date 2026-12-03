@@ -91,3 +91,59 @@ class AdminCog(commands.Cog):
             )
         except ValueError as error:
             await interaction.response.send_message(str(error), ephemeral=True)
+
+    @app_commands.command(name="server-history", description="View server transaction history")
+    async def server_history(self, interaction: discord.Interaction, page: app_commands.Range[int, 1, 50] = 1):
+        if not await self._validate_permission(interaction):
+            return
+
+        try:
+            history = await self.bot.services.transaction_service.get_server_history(
+                interaction.guild_id,
+                page=page,
+                page_size=10,
+                transaction_type=None
+            )
+
+            if not history.transactions:
+                await interaction.response.send_message(
+                    f"There are no transactions on page {page}",
+                    ephemeral=True
+                )
+                return
+
+            transactions = discord.Embed(title=f"{interaction.guild.name} Transaction History")
+            transactions.set_footer(text= f"Page {history.page} | {history.page_size} transactions per page")
+
+            for transaction in history.transactions:
+                sender_id = transaction["from_user_id"]
+                recipient_id = transaction["to_user_id"]
+                actor_id = transaction["actor_user_id"]
+                
+                amount = transaction["amount"]
+                sender = f"<@{sender_id}>" if sender_id is not None else "N/A"
+                recipient = f"<@{recipient_id}>" if recipient_id is not None else "N/A"
+                actor = f"<@{actor_id}>" if actor_id is not None else "N/A"
+                reason = transaction["reason"] or "No reason provided"
+                date = transaction["created_at"]
+
+                transactions.add_field(
+                    name=transaction["transaction_type"].replace("_", " ").title(),
+                    value=(
+                        f"Amount: {amount:,}\n"
+                        f"Sender: {sender}\n"
+                        f"Recipient: {recipient}\n"
+                        f"Actor: {actor}\n"
+                        f"Reason: {reason}\n"
+                        f"Date: {date}\n"
+                        ),
+                    inline=False
+                )
+
+            await interaction.response.send_message(
+                embed=transactions,
+                ephemeral=True
+            )
+
+        except ValueError as error:
+            await interaction.response.send_message(str(error), ephemeral=True)

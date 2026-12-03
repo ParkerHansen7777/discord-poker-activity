@@ -39,7 +39,7 @@ class TransactionsCog(commands.Cog):
             for transaction in history.transactions:
                 amount = transaction["amount"]
                 date = transaction["created_at"]
-                reason = transaction["reason"] if transaction["reason"] else "No reason provided"
+                reason = transaction["reason"] or "No reason provided"
 
                 if transaction["to_user_id"] == interaction.user.id:
                     sign = '+'
