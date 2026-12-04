@@ -1,4 +1,4 @@
-from enum import Enum
+from enum import Enum, IntEnum
 from dataclasses import dataclass
 
 class Suit(Enum):
@@ -7,7 +7,7 @@ class Suit(Enum):
     HEARTS = 3
     SPADES = 4
 
-class Rank(Enum):
+class Rank(IntEnum):
     
     TWO = 2
     THREE = 3
