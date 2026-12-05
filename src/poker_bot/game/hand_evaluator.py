@@ -1,5 +1,6 @@
 from enum import IntEnum
 from dataclasses import dataclass
+import itertools
 from poker_bot.game.card import Card, Rank
 
 class HandCategory(IntEnum):
@@ -182,7 +183,7 @@ class HandEvaluator:
         )
 
 
-    def evaluate(self, cards):
+    def evaluate(self, cards: list[Card] | tuple[Card, ...]) -> HandValue:
 
         if not isinstance(cards, (tuple, list)):
             raise TypeError("cards must be a tuple or list")
@@ -197,6 +198,17 @@ class HandEvaluator:
 
         if len(cards) != len(set(cards)):
             raise ValueError("duplicate cards not allowed")
+
+        combos = itertools.combinations(cards, 5)
+        best_hand = max(
+            self._evaluate_five(combo)
+            for combo in combos
+        )
+
+        return best_hand
+
+
+        
 
 
 

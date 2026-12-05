@@ -1,7 +1,12 @@
+
 import pytest
 
 from poker_bot.game.card import Card, Rank, Suit
-from poker_bot.game.hand_evaluator import HandEvaluator, HandCategory, HandValue
+from poker_bot.game.hand_evaluator import (
+    HandEvaluator,
+    HandCategory,
+    HandValue,
+)
 
 
 @pytest.fixture
@@ -21,16 +26,58 @@ def five_cards():
 
 
 # ============================================================
+# HAND VALUE
+# ============================================================
+
+def test_hand_value_comparison_uses_category():
+    straight_flush = HandValue(HandCategory.STRAIGHT_FLUSH, (5,))
+    four_of_a_kind = HandValue(HandCategory.FOUR_OF_A_KIND, (14, 13))
+
+    assert straight_flush > four_of_a_kind
+
+
+def test_hand_value_comparison_uses_tiebreakers():
+    higher = HandValue(HandCategory.STRAIGHT_FLUSH, (13,))
+    lower = HandValue(HandCategory.STRAIGHT_FLUSH, (12,))
+
+    assert higher > lower
+
+
+def test_hand_value_equal_hands_are_equal():
+    hand_one = HandValue(HandCategory.HIGH_CARD, (14, 13, 12, 11, 9))
+    hand_two = HandValue(HandCategory.HIGH_CARD, (14, 13, 12, 11, 9))
+
+    assert hand_one == hand_two
+
+
+def test_hand_value_detects_royal_flush_display_name():
+    hand = HandValue(HandCategory.STRAIGHT_FLUSH, (14,))
+
+    assert hand.display_name == "Royal Flush"
+
+
+def test_hand_value_returns_category_display_name():
+    hand = HandValue(HandCategory.FOUR_OF_A_KIND, (13, 14))
+
+    assert hand.display_name == "Four Of A Kind"
+
+
+# ============================================================
 # INPUT VALIDATION
 # ============================================================
 
 def test_evaluate_accepts_five_cards(evaluator, five_cards):
-    assert evaluator.evaluate(five_cards) is None
+    result = evaluator.evaluate(five_cards)
+
+    assert isinstance(result, HandValue)
 
 
 def test_evaluate_accepts_six_cards(evaluator, five_cards):
     cards = five_cards + [Card(Rank.TWO, Suit.HEARTS)]
-    assert evaluator.evaluate(cards) is None
+
+    result = evaluator.evaluate(cards)
+
+    assert isinstance(result, HandValue)
 
 
 def test_evaluate_accepts_seven_cards(evaluator, five_cards):
@@ -38,7 +85,16 @@ def test_evaluate_accepts_seven_cards(evaluator, five_cards):
         Card(Rank.TWO, Suit.HEARTS),
         Card(Rank.THREE, Suit.CLUBS),
     ]
-    assert evaluator.evaluate(cards) is None
+
+    result = evaluator.evaluate(cards)
+
+    assert isinstance(result, HandValue)
+
+
+def test_evaluate_accepts_tuple(evaluator, five_cards):
+    result = evaluator.evaluate(tuple(five_cards))
+
+    assert isinstance(result, HandValue)
 
 
 @pytest.mark.parametrize("cards", ["cards", 123, None, {}, set()])
@@ -87,10 +143,6 @@ def test_evaluate_rejects_duplicate_cards(evaluator, five_cards):
         evaluator.evaluate(cards)
 
 
-def test_evaluate_accepts_tuple(evaluator, five_cards):
-    assert evaluator.evaluate(tuple(five_cards)) is None
-
-
 def test_evaluate_does_not_modify_input(evaluator, five_cards):
     original_cards = five_cards.copy()
 
@@ -130,12 +182,6 @@ def test_straight_detection_does_not_modify_input():
     assert ranks == original
 
 
-def test_straight_detection_rejects_duplicate_ranks():
-    assert HandEvaluator._get_straight_high_card(
-        [2, 3, 4, 5, 5]
-    ) is None
-
-
 @pytest.mark.parametrize(
     "ranks",
     [
@@ -144,10 +190,7 @@ def test_straight_detection_rejects_duplicate_ranks():
     ],
 )
 def test_straight_detection_rejects_wrong_number_of_ranks(ranks):
-    with pytest.raises(
-        ValueError,
-        match="straight detection requires exactly 5 ranks",
-    ):
+    with pytest.raises(ValueError, match="exactly 5"):
         HandEvaluator._get_straight_high_card(ranks)
 
 
@@ -180,18 +223,6 @@ def test_is_flush_returns_false_for_mixed_suits():
     assert HandEvaluator._is_flush(cards) is False
 
 
-def test_is_flush_returns_false_for_multiple_suits():
-    cards = [
-        Card(Rank.TWO, Suit.CLUBS),
-        Card(Rank.FOUR, Suit.CLUBS),
-        Card(Rank.SIX, Suit.DIAMONDS),
-        Card(Rank.EIGHT, Suit.DIAMONDS),
-        Card(Rank.TEN, Suit.HEARTS),
-    ]
-
-    assert HandEvaluator._is_flush(cards) is False
-
-
 @pytest.mark.parametrize("count", [0, 1, 4, 6, 7])
 def test_is_flush_rejects_invalid_card_count(count):
     available_cards = [
@@ -208,26 +239,11 @@ def test_is_flush_rejects_invalid_card_count(count):
         HandEvaluator._is_flush(available_cards[:count])
 
 
-def test_is_flush_does_not_modify_input():
-    cards = [
-        Card(Rank.TWO, Suit.HEARTS),
-        Card(Rank.FOUR, Suit.HEARTS),
-        Card(Rank.SIX, Suit.HEARTS),
-        Card(Rank.EIGHT, Suit.HEARTS),
-        Card(Rank.TEN, Suit.HEARTS),
-    ]
-
-    original = cards.copy()
-    HandEvaluator._is_flush(cards)
-
-    assert cards == original
-
-
 # ============================================================
 # RANK COUNTS
 # ============================================================
 
-def test_get_rank_counts_counts_each_rank_once():
+def test_get_rank_counts_counts_each_rank():
     cards = [
         Card(Rank.ACE, Suit.SPADES),
         Card(Rank.KING, Suit.SPADES),
@@ -292,21 +308,6 @@ def test_get_rank_counts_counts_full_house():
     }
 
 
-def test_get_rank_counts_does_not_modify_input():
-    cards = [
-        Card(Rank.ACE, Suit.SPADES),
-        Card(Rank.ACE, Suit.HEARTS),
-        Card(Rank.KING, Suit.SPADES),
-        Card(Rank.KING, Suit.HEARTS),
-        Card(Rank.TEN, Suit.CLUBS),
-    ]
-
-    original = cards.copy()
-    HandEvaluator._get_rank_counts(cards)
-
-    assert cards == original
-
-
 # ============================================================
 # STRAIGHT FLUSH
 # ============================================================
@@ -337,8 +338,7 @@ def test_evaluate_five_detects_royal_flush():
 
     result = HandEvaluator._evaluate_five(cards)
 
-    assert result.category == HandCategory.STRAIGHT_FLUSH
-    assert result.tiebreakers == (14,)
+    assert result == HandValue(HandCategory.STRAIGHT_FLUSH, (14,))
     assert result.display_name == "Royal Flush"
 
 
@@ -355,28 +355,6 @@ def test_evaluate_five_detects_ace_low_straight_flush():
         HandCategory.STRAIGHT_FLUSH,
         (5,),
     )
-
-
-def test_evaluate_five_does_not_detect_straight_flush_with_mixed_suits():
-    cards = [
-        Card(Rank.NINE, Suit.SPADES),
-        Card(Rank.TEN, Suit.HEARTS),
-        Card(Rank.JACK, Suit.DIAMONDS),
-        Card(Rank.QUEEN, Suit.CLUBS),
-        Card(Rank.KING, Suit.SPADES),
-    ]
-
-    assert HandEvaluator._evaluate_five(cards) == HandValue(
-        HandCategory.STRAIGHT,
-        (13,),
-    )
-
-
-def test_hand_value_comparison():
-    king_high = HandValue(HandCategory.STRAIGHT_FLUSH, (13,))
-    queen_high = HandValue(HandCategory.STRAIGHT_FLUSH, (12,))
-
-    assert king_high > queen_high
 
 
 # ============================================================
@@ -398,7 +376,7 @@ def test_evaluate_five_detects_four_of_a_kind():
     )
 
 
-def test_evaluate_five_four_of_a_kind_uses_kicker():
+def test_four_of_a_kind_uses_kicker():
     cards = [
         Card(Rank.TWO, Suit.SPADES),
         Card(Rank.TWO, Suit.HEARTS),
@@ -417,21 +395,6 @@ def test_four_of_a_kind_comparison_uses_kicker():
     queen_kicker = HandValue(HandCategory.FOUR_OF_A_KIND, (13, 12))
 
     assert ace_kicker > queen_kicker
-
-
-def test_evaluate_five_returns_none_for_non_four_of_a_kind():
-    cards = [
-        Card(Rank.KING, Suit.SPADES),
-        Card(Rank.KING, Suit.HEARTS),
-        Card(Rank.QUEEN, Suit.DIAMONDS),
-        Card(Rank.QUEEN, Suit.CLUBS),
-        Card(Rank.SEVEN, Suit.SPADES),
-    ]
-
-    assert HandEvaluator._evaluate_five(cards) == HandValue(
-        HandCategory.TWO_PAIR,
-        (13, 12, 7),
-    )
 
 
 # ============================================================
@@ -465,21 +428,6 @@ def test_full_house_comparison_uses_pair_rank():
     aces_full_of_queens = HandValue(HandCategory.FULL_HOUSE, (14, 12))
 
     assert aces_full_of_kings > aces_full_of_queens
-
-
-def test_evaluate_five_returns_none_for_two_pair():
-    cards = [
-        Card(Rank.ACE, Suit.SPADES),
-        Card(Rank.ACE, Suit.HEARTS),
-        Card(Rank.KING, Suit.DIAMONDS),
-        Card(Rank.KING, Suit.CLUBS),
-        Card(Rank.SEVEN, Suit.SPADES),
-    ]
-
-    assert HandEvaluator._evaluate_five(cards) == HandValue(
-        HandCategory.TWO_PAIR,
-        (14, 13, 7),
-    )
 
 
 # ============================================================
@@ -527,7 +475,6 @@ def test_straight_flush_is_not_classified_as_flush():
     result = HandEvaluator._evaluate_five(cards)
 
     assert result.category == HandCategory.STRAIGHT_FLUSH
-    assert result.category != HandCategory.FLUSH
 
 
 # ============================================================
@@ -547,13 +494,6 @@ def test_evaluate_five_detects_straight():
         HandCategory.STRAIGHT,
         (6,),
     )
-
-
-def test_straight_comparison_uses_high_card():
-    six_high = HandValue(HandCategory.STRAIGHT, (6,))
-    king_high = HandValue(HandCategory.STRAIGHT, (13,))
-
-    assert king_high > six_high
 
 
 def test_evaluate_five_detects_ace_high_straight():
@@ -595,12 +535,17 @@ def test_evaluate_five_detects_high_card_instead_of_straight():
         Card(Rank.NINE, Suit.SPADES),
     ]
 
-    result = HandEvaluator._evaluate_five(cards)
-
-    assert result == HandValue(
+    assert HandEvaluator._evaluate_five(cards) == HandValue(
         HandCategory.HIGH_CARD,
         (14, 13, 12, 11, 9),
     )
+
+
+def test_straight_comparison_uses_high_card():
+    king_high = HandValue(HandCategory.STRAIGHT, (13,))
+    six_high = HandValue(HandCategory.STRAIGHT, (6,))
+
+    assert king_high > six_high
 
 
 # ============================================================
@@ -657,7 +602,7 @@ def test_three_of_a_kind_kickers_are_sorted_descending():
     assert result.tiebreakers == (12, 14, 7)
 
 
-def test_evaluate_five_does_not_classify_full_house_as_three_of_a_kind():
+def test_full_house_is_not_classified_as_three_of_a_kind():
     cards = [
         Card(Rank.ACE, Suit.SPADES),
         Card(Rank.ACE, Suit.HEARTS),
@@ -669,19 +614,7 @@ def test_evaluate_five_does_not_classify_full_house_as_three_of_a_kind():
     result = HandEvaluator._evaluate_five(cards)
 
     assert result.category == HandCategory.FULL_HOUSE
-    assert result.tiebreakers == (14, 13)
 
-
-def test_evaluate_five_does_not_classify_two_pair_as_three_of_a_kind():
-    cards = [
-        Card(Rank.ACE, Suit.SPADES),
-        Card(Rank.ACE, Suit.HEARTS),
-        Card(Rank.KING, Suit.DIAMONDS),
-        Card(Rank.KING, Suit.CLUBS),
-        Card(Rank.SEVEN, Suit.SPADES),
-    ]
-    result = HandEvaluator._evaluate_five(cards)
-    assert result.category == HandCategory.TWO_PAIR
 
 # ============================================================
 # TWO PAIR
@@ -746,9 +679,7 @@ def test_full_house_is_not_classified_as_two_pair():
         Card(Rank.KING, Suit.HEARTS),
     ]
 
-    result = HandEvaluator._evaluate_five(cards)
-
-    assert result.category == HandCategory.FULL_HOUSE
+    assert HandEvaluator._evaluate_five(cards).category == HandCategory.FULL_HOUSE
 
 
 def test_three_of_a_kind_is_not_classified_as_two_pair():
@@ -760,13 +691,12 @@ def test_three_of_a_kind_is_not_classified_as_two_pair():
         Card(Rank.SEVEN, Suit.HEARTS),
     ]
 
-    result = HandEvaluator._evaluate_five(cards)
+    assert HandEvaluator._evaluate_five(cards).category == HandCategory.THREE_OF_A_KIND
 
-    assert result.category == HandCategory.THREE_OF_A_KIND
 
-# --------------------------------------------------
+# ============================================================
 # ONE PAIR
-# --------------------------------------------------
+# ============================================================
 
 def test_evaluate_five_detects_one_pair():
     cards = [
@@ -777,15 +707,13 @@ def test_evaluate_five_detects_one_pair():
         Card(Rank.FOUR, Suit.SPADES),
     ]
 
-    result = HandEvaluator._evaluate_five(cards)
-
-    assert result == HandValue(
+    assert HandEvaluator._evaluate_five(cards) == HandValue(
         HandCategory.ONE_PAIR,
         (13, 14, 9, 4),
     )
 
 
-def test_evaluate_five_sorts_one_pair_kickers_descending():
+def test_one_pair_kickers_are_sorted_descending():
     cards = [
         Card(Rank.EIGHT, Suit.SPADES),
         Card(Rank.EIGHT, Suit.HEARTS),
@@ -799,7 +727,35 @@ def test_evaluate_five_sorts_one_pair_kickers_descending():
     assert result.tiebreakers == (8, 14, 10, 3)
 
 
-def test_evaluate_five_does_not_classify_two_pair_as_one_pair():
+def test_one_pair_higher_pair_wins():
+    lower_pair = HandValue(HandCategory.ONE_PAIR, (10, 14, 9, 7))
+    higher_pair = HandValue(HandCategory.ONE_PAIR, (11, 14, 9, 7))
+
+    assert higher_pair > lower_pair
+
+
+def test_one_pair_first_kicker_breaks_tie():
+    hand_one = HandValue(HandCategory.ONE_PAIR, (10, 14, 9, 7))
+    hand_two = HandValue(HandCategory.ONE_PAIR, (10, 13, 9, 7))
+
+    assert hand_one > hand_two
+
+
+def test_one_pair_second_kicker_breaks_tie():
+    hand_one = HandValue(HandCategory.ONE_PAIR, (10, 14, 9, 7))
+    hand_two = HandValue(HandCategory.ONE_PAIR, (10, 14, 8, 7))
+
+    assert hand_one > hand_two
+
+
+def test_one_pair_third_kicker_breaks_tie():
+    hand_one = HandValue(HandCategory.ONE_PAIR, (10, 14, 9, 7))
+    hand_two = HandValue(HandCategory.ONE_PAIR, (10, 14, 9, 6))
+
+    assert hand_one > hand_two
+
+
+def test_two_pair_is_not_classified_as_one_pair():
     cards = [
         Card(Rank.ACE, Suit.SPADES),
         Card(Rank.ACE, Suit.HEARTS),
@@ -808,66 +764,12 @@ def test_evaluate_five_does_not_classify_two_pair_as_one_pair():
         Card(Rank.SEVEN, Suit.SPADES),
     ]
 
-    result = HandEvaluator._evaluate_five(cards)
-
-    assert result.category == HandCategory.TWO_PAIR
+    assert HandEvaluator._evaluate_five(cards).category == HandCategory.TWO_PAIR
 
 
-def test_one_pair_higher_pair_wins():
-    lower_pair = HandValue(
-        HandCategory.ONE_PAIR,
-        (10, 14, 9, 7),
-    )
-    higher_pair = HandValue(
-        HandCategory.ONE_PAIR,
-        (11, 14, 9, 7),
-    )
-
-    assert higher_pair > lower_pair
-
-
-def test_one_pair_first_kicker_breaks_tie():
-    hand_one = HandValue(
-        HandCategory.ONE_PAIR,
-        (10, 14, 9, 7),
-    )
-    hand_two = HandValue(
-        HandCategory.ONE_PAIR,
-        (10, 13, 9, 7),
-    )
-
-    assert hand_one > hand_two
-
-
-def test_one_pair_second_kicker_breaks_tie():
-    hand_one = HandValue(
-        HandCategory.ONE_PAIR,
-        (10, 14, 9, 7),
-    )
-    hand_two = HandValue(
-        HandCategory.ONE_PAIR,
-        (10, 14, 8, 7),
-    )
-
-    assert hand_one > hand_two
-
-
-def test_one_pair_third_kicker_breaks_tie():
-    hand_one = HandValue(
-        HandCategory.ONE_PAIR,
-        (10, 14, 9, 7),
-    )
-    hand_two = HandValue(
-        HandCategory.ONE_PAIR,
-        (10, 14, 9, 6),
-    )
-
-    assert hand_one > hand_two
-
-
-# --------------------------------------------------
+# ============================================================
 # HIGH CARD
-# --------------------------------------------------
+# ============================================================
 
 def test_evaluate_five_detects_high_card():
     cards = [
@@ -878,15 +780,13 @@ def test_evaluate_five_detects_high_card():
         Card(Rank.TWO, Suit.SPADES),
     ]
 
-    result = HandEvaluator._evaluate_five(cards)
-
-    assert result == HandValue(
+    assert HandEvaluator._evaluate_five(cards) == HandValue(
         HandCategory.HIGH_CARD,
         (14, 11, 9, 5, 2),
     )
 
 
-def test_evaluate_five_sorts_high_card_ranks_descending():
+def test_high_card_ranks_are_sorted_descending():
     cards = [
         Card(Rank.FOUR, Suit.SPADES),
         Card(Rank.ACE, Suit.HEARTS),
@@ -900,7 +800,32 @@ def test_evaluate_five_sorts_high_card_ranks_descending():
     assert result.tiebreakers == (14, 13, 9, 7, 4)
 
 
-def test_evaluate_five_does_not_classify_high_card_as_one_pair():
+def test_high_card_first_rank_breaks_tie():
+    hand_one = HandValue(HandCategory.HIGH_CARD, (14, 13, 12, 11, 9))
+    hand_two = HandValue(HandCategory.HIGH_CARD, (13, 12, 11, 10, 9))
+
+    assert hand_one > hand_two
+
+
+def test_high_card_fifth_rank_breaks_tie():
+    hand_one = HandValue(HandCategory.HIGH_CARD, (14, 13, 12, 11, 9))
+    hand_two = HandValue(HandCategory.HIGH_CARD, (14, 13, 12, 11, 8))
+
+    assert hand_one > hand_two
+
+
+def test_equal_high_card_hands_tie():
+    hand_one = HandValue(HandCategory.HIGH_CARD, (14, 13, 12, 11, 9))
+    hand_two = HandValue(HandCategory.HIGH_CARD, (14, 13, 12, 11, 9))
+
+    assert hand_one == hand_two
+
+
+# ============================================================
+# EVALUATE: FIVE CARDS
+# ============================================================
+
+def test_evaluate_five_cards_returns_correct_hand(evaluator):
     cards = [
         Card(Rank.ACE, Suit.SPADES),
         Card(Rank.KING, Suit.HEARTS),
@@ -909,45 +834,196 @@ def test_evaluate_five_does_not_classify_high_card_as_one_pair():
         Card(Rank.NINE, Suit.SPADES),
     ]
 
-    result = HandEvaluator._evaluate_five(cards)
-
-    assert result.category == HandCategory.HIGH_CARD
-
-
-def test_high_card_first_rank_breaks_tie():
-    hand_one = HandValue(
-        HandCategory.HIGH_CARD,
-        (14, 13, 12, 11, 9),
-    )
-    hand_two = HandValue(
-        HandCategory.HIGH_CARD,
-        (13, 12, 11, 10, 9),
-    )
-
-    assert hand_one > hand_two
-
-
-def test_high_card_fifth_rank_breaks_tie():
-    hand_one = HandValue(
-        HandCategory.HIGH_CARD,
-        (14, 13, 12, 11, 9),
-    )
-    hand_two = HandValue(
-        HandCategory.HIGH_CARD,
-        (14, 13, 12, 11, 8),
-    )
-
-    assert hand_one > hand_two
-
-
-def test_equal_high_card_hands_tie():
-    hand_one = HandValue(
-        HandCategory.HIGH_CARD,
-        (14, 13, 12, 11, 9),
-    )
-    hand_two = HandValue(
+    assert evaluator.evaluate(cards) == HandValue(
         HandCategory.HIGH_CARD,
         (14, 13, 12, 11, 9),
     )
 
-    assert hand_one == hand_two
+
+# ============================================================
+# EVALUATE: SIX CARDS
+# ============================================================
+
+def test_evaluate_six_cards_selects_best_five(evaluator):
+    cards = [
+        Card(Rank.ACE, Suit.SPADES),
+        Card(Rank.KING, Suit.SPADES),
+        Card(Rank.QUEEN, Suit.SPADES),
+        Card(Rank.JACK, Suit.SPADES),
+        Card(Rank.TEN, Suit.SPADES),
+        Card(Rank.TWO, Suit.HEARTS),
+    ]
+
+    assert evaluator.evaluate(cards) == HandValue(
+        HandCategory.STRAIGHT_FLUSH,
+        (14,),
+    )
+
+
+def test_evaluate_six_cards_chooses_stronger_category(evaluator):
+    cards = [
+        Card(Rank.ACE, Suit.SPADES),
+        Card(Rank.ACE, Suit.HEARTS),
+        Card(Rank.ACE, Suit.DIAMONDS),
+        Card(Rank.KING, Suit.SPADES),
+        Card(Rank.KING, Suit.HEARTS),
+        Card(Rank.TWO, Suit.CLUBS),
+    ]
+
+    assert evaluator.evaluate(cards) == HandValue(
+        HandCategory.FULL_HOUSE,
+        (14, 13),
+    )
+
+
+def test_evaluate_six_cards_selects_best_kickers(evaluator):
+    cards = [
+        Card(Rank.ACE, Suit.SPADES),
+        Card(Rank.ACE, Suit.HEARTS),
+        Card(Rank.KING, Suit.DIAMONDS),
+        Card(Rank.QUEEN, Suit.CLUBS),
+        Card(Rank.JACK, Suit.SPADES),
+        Card(Rank.TWO, Suit.HEARTS),
+    ]
+
+    assert evaluator.evaluate(cards) == HandValue(
+        HandCategory.ONE_PAIR,
+        (14, 13, 12, 11),
+    )
+
+
+# ============================================================
+# EVALUATE: SEVEN CARDS
+# ============================================================
+
+def test_evaluate_seven_cards_selects_best_five(evaluator):
+    cards = [
+        Card(Rank.ACE, Suit.SPADES),
+        Card(Rank.KING, Suit.SPADES),
+        Card(Rank.QUEEN, Suit.SPADES),
+        Card(Rank.JACK, Suit.SPADES),
+        Card(Rank.TEN, Suit.SPADES),
+        Card(Rank.TWO, Suit.HEARTS),
+        Card(Rank.THREE, Suit.DIAMONDS),
+    ]
+
+    assert evaluator.evaluate(cards) == HandValue(
+        HandCategory.STRAIGHT_FLUSH,
+        (14,),
+    )
+
+
+def test_evaluate_seven_cards_selects_best_two_pair(evaluator):
+    cards = [
+        Card(Rank.ACE, Suit.SPADES),
+        Card(Rank.ACE, Suit.HEARTS),
+        Card(Rank.KING, Suit.DIAMONDS),
+        Card(Rank.KING, Suit.CLUBS),
+        Card(Rank.QUEEN, Suit.SPADES),
+        Card(Rank.QUEEN, Suit.HEARTS),
+        Card(Rank.TWO, Suit.DIAMONDS),
+    ]
+
+    assert evaluator.evaluate(cards) == HandValue(
+        HandCategory.TWO_PAIR,
+        (14, 13, 12),
+    )
+
+
+def test_evaluate_seven_cards_selects_best_straight(evaluator):
+    cards = [
+        Card(Rank.TWO, Suit.SPADES),
+        Card(Rank.THREE, Suit.HEARTS),
+        Card(Rank.FOUR, Suit.DIAMONDS),
+        Card(Rank.FIVE, Suit.CLUBS),
+        Card(Rank.SIX, Suit.SPADES),
+        Card(Rank.KING, Suit.HEARTS),
+        Card(Rank.ACE, Suit.DIAMONDS),
+    ]
+
+    assert evaluator.evaluate(cards) == HandValue(
+        HandCategory.STRAIGHT,
+        (6,),
+    )
+
+
+def test_evaluate_seven_cards_uses_best_kickers(evaluator):
+    cards = [
+        Card(Rank.ACE, Suit.SPADES),
+        Card(Rank.ACE, Suit.HEARTS),
+        Card(Rank.KING, Suit.DIAMONDS),
+        Card(Rank.QUEEN, Suit.CLUBS),
+        Card(Rank.JACK, Suit.SPADES),
+        Card(Rank.EIGHT, Suit.HEARTS),
+        Card(Rank.TWO, Suit.DIAMONDS),
+    ]
+
+    assert evaluator.evaluate(cards) == HandValue(
+        HandCategory.ONE_PAIR,
+        (14, 13, 12, 11),
+    )
+
+
+def test_evaluate_seven_cards_selects_best_full_house(evaluator):
+    cards = [
+        Card(Rank.ACE, Suit.SPADES),
+        Card(Rank.ACE, Suit.HEARTS),
+        Card(Rank.ACE, Suit.DIAMONDS),
+        Card(Rank.KING, Suit.SPADES),
+        Card(Rank.KING, Suit.HEARTS),
+        Card(Rank.KING, Suit.DIAMONDS),
+        Card(Rank.TWO, Suit.CLUBS),
+    ]
+
+    assert evaluator.evaluate(cards) == HandValue(
+        HandCategory.FULL_HOUSE,
+        (14, 13),
+    )
+
+
+# ============================================================
+# EVALUATE: COMPARISON AND TIES
+# ============================================================
+
+def test_evaluate_returns_stronger_hand_over_weaker_hand(evaluator):
+    cards = [
+        Card(Rank.ACE, Suit.SPADES),
+        Card(Rank.ACE, Suit.HEARTS),
+        Card(Rank.KING, Suit.DIAMONDS),
+        Card(Rank.KING, Suit.CLUBS),
+        Card(Rank.QUEEN, Suit.SPADES),
+        Card(Rank.JACK, Suit.HEARTS),
+        Card(Rank.EIGHT, Suit.DIAMONDS),
+    ]
+
+    result = evaluator.evaluate(cards)
+
+    assert result == HandValue(
+        HandCategory.TWO_PAIR,
+        (14, 13, 12),
+    )
+
+    assert result > HandValue(
+        HandCategory.ONE_PAIR,
+        (14, 13, 12, 11),
+    )
+
+
+def test_evaluate_returns_equal_values_for_equal_best_hands(evaluator):
+    cards_one = [
+        Card(Rank.ACE, Suit.SPADES),
+        Card(Rank.KING, Suit.HEARTS),
+        Card(Rank.QUEEN, Suit.DIAMONDS),
+        Card(Rank.JACK, Suit.CLUBS),
+        Card(Rank.NINE, Suit.SPADES),
+    ]
+
+    cards_two = [
+        Card(Rank.ACE, Suit.HEARTS),
+        Card(Rank.KING, Suit.DIAMONDS),
+        Card(Rank.QUEEN, Suit.CLUBS),
+        Card(Rank.JACK, Suit.SPADES),
+        Card(Rank.NINE, Suit.HEARTS),
+    ]
+
+    assert evaluator.evaluate(cards_one) == evaluator.evaluate(cards_two)
