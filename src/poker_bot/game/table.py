@@ -1,6 +1,6 @@
 from enum import Enum
 from dataclasses import dataclass, field
-from poker_bot.game.player import PokerPlayer
+from poker_bot.game.player import PokerPlayer, PlayerStatus
 from poker_bot.game.card import Card
 
 class TableState(Enum):
@@ -82,5 +82,20 @@ class PokerTable:
 
         if not isinstance(self.state, TableState):
             raise TypeError("state must be of type TableState")
+
+    def add_player(self, player: PokerPlayer):
+        if not isinstance(player, PokerPlayer):
+            raise TypeError("player must be of type PokerPlayer")
+
+        if len(self.players) >= self.max_players:
+            raise ValueError("table is full")
+
+        if any(existing.user_id == player.user_id for existing in self.players):
+            raise ValueError("player already seated at table")
+
+        
+        player.status = PlayerStatus.WAITING
+        self.players.append(player)
+
 
         
