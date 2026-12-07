@@ -151,3 +151,32 @@ class PokerTable:
 
         elif player_idx == self.dealer_position and player_idx >= len(self.players):
             self.dealer_position = 0
+
+    def start_hand(self):
+        if self.state is not TableState.WAITING:
+            raise ValueError("table already has hand in progress")
+
+        eligible_players = [
+            player for player in self.players
+            if player.status is PlayerStatus.WAITING and player.stack > 0
+        ]
+        
+        if len(eligible_players) < 2:
+            raise ValueError("not enough players ready and seated at the table")
+
+        self.pot = 0
+        self.community_cards = []
+        
+        for player in eligible_players:
+            if player.status is PlayerStatus.WAITING:
+                player.status = PlayerStatus.ACTIVE
+                player.hole_cards = []
+                player.current_bet = 0
+                player.total_contribution = 0
+                player.folded = False
+                player.all_in = False
+
+        self.state = TableState.IN_PROGRESS
+        
+
+        
