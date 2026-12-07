@@ -1,6 +1,6 @@
-# Discord Poker Bot
+# Discord Poker Activity
 
-A Discord bot that provides a Texas Hold'em poker experience for friends directly within a Discord server. The goal is to create an alternative to Discord's Poker Night Activity, with persistent player balances, a chip banking system, loans, and competitive leaderboards.
+A Discord activity that provides a Texas Hold'em poker experience for friends directly within a Discord server. The goal is to create an alternative to Discord's Poker Night Activity, with persistent player balances, a chip banking system, loans, and competitive leaderboards.
 
 ## Features
 
