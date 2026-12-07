@@ -1,0 +1,86 @@
+from enum import Enum
+from dataclasses import dataclass, field
+from poker_bot.game.player import PokerPlayer
+from poker_bot.game.card import Card
+
+class TableState(Enum):
+    WAITING = "waiting"
+    IN_PROGRESS = "in_progress"
+
+@dataclass
+class PokerTable:
+    table_id: str
+    host_id: int
+    small_blind: int
+    big_blind: int
+    players: list[PokerPlayer] = field(default_factory=list)
+    community_cards: list[Card] = field(default_factory=list)
+    pot: int = 0
+    dealer_position: int = 0
+    max_players: int = 9
+    state: TableState = TableState.WAITING
+
+    @staticmethod
+    def _validate_pos_int(value, name):
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise TypeError(f"{name} must be a positive integer")
+
+        if value <= 0:
+            raise ValueError(f"{name} must be a positive integer")
+
+    @staticmethod
+    def _validate_non_negative_int(value, name):
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise TypeError(f"{name} must be a non-negative integer")
+
+        if value < 0:
+            raise ValueError(f"{name} must be a non-negative integer")
+    
+    def __post_init__(self):
+
+        if not isinstance(self.table_id, str):
+            raise TypeError("table_id must be a non-empty string")
+
+        if not self.table_id.strip():
+            raise ValueError("table_id must be a non-empty string")
+        
+        self._validate_pos_int(self.host_id, "host_id")
+        self._validate_pos_int(self.small_blind, "small_blind")
+        self._validate_pos_int(self.big_blind, "big_blind")
+
+        if self.big_blind < self.small_blind:
+            raise ValueError("big_blind must be greater than or equal to small blind")
+
+        if isinstance(self.max_players, bool) or not isinstance(self.max_players, int):
+            raise TypeError("max_players must be an integer between 2 and 9")
+
+        if (self.max_players < 2 or self.max_players > 9):
+            raise ValueError("max_players must be between 2 and 9")
+        
+        if not isinstance(self.players, list):
+            raise TypeError("players must be a list of PokerPlayer objects")
+
+        if not all(isinstance(player, PokerPlayer) for player in self.players):
+            raise TypeError("players must be a list of PokerPlayer objects")
+
+        users_ids = [player.user_id for player in self.players]
+
+        if len(users_ids) != len(set(users_ids)):
+            raise ValueError("a player cannot occupy multiple seats")
+
+        if len(self.players) > self.max_players:
+            raise ValueError("players must be less than or equal to max_players")
+
+        if not isinstance(self.community_cards, list):
+            raise TypeError("community_cards, must be a list containing only Card objects")
+
+        if not all(isinstance(card, Card) for card in self.community_cards):
+            raise TypeError("community_cards, must be a list containing only Card objects")
+        
+        self._validate_non_negative_int(self.pot, "pot")
+        self._validate_non_negative_int(self.dealer_position, "dealer_position")
+
+        if not isinstance(self.state, TableState):
+            raise TypeError("state must be of type TableState")
+
+        
