@@ -108,3 +108,19 @@ class PokerTable:
             raise ValueError("player is not seated at table")
 
         player.status = PlayerStatus.SITTING_OUT
+
+    def rejoin(self, user_id: int):
+        self._validate_pos_int(user_id, "user_id")
+
+        player = next(
+            (p for p in self.players if p.user_id == user_id),
+            None
+        )
+
+        if player is None:
+            raise ValueError("player is not seated at table")
+
+        if player.status == PlayerStatus.ACTIVE:
+            raise ValueError("player is active in a hand, status change not allowed")
+
+        player.status = PlayerStatus.WAITING
