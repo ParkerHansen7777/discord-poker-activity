@@ -124,3 +124,30 @@ class PokerTable:
             raise ValueError("player is active in a hand, status change not allowed")
 
         player.status = PlayerStatus.WAITING
+
+    def remove_player(self, user_id: int):
+        self._validate_pos_int(user_id, "user_id")
+        
+        player = next(
+            (p for p in self.players if p.user_id == user_id),
+            None
+        )
+
+        if player is None:
+            raise ValueError("player is not seated at table")
+
+        if self.state == TableState.IN_PROGRESS:
+            raise ValueError("hand is in progress")
+
+        player_idx = self.players.index(player)
+
+        self.players.pop(player_idx)
+
+        if not self.players:
+            self.dealer_position = 0
+
+        elif player_idx < self.dealer_position:
+            self.dealer_position -= 1
+
+        elif player_idx == self.dealer_position and player_idx >= len(self.players):
+            self.dealer_position = 0
