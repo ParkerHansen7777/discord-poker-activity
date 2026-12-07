@@ -1,10 +1,17 @@
 from dataclasses import dataclass, field
+from enum import Enum
 from poker_bot.game.card import Card
+
+class PlayerStatus(Enum):
+    WAITING = "waiting"
+    ACTIVE = "active"
+    SITTING_OUT = "sitting_out"
 
 @dataclass
 class PokerPlayer:
     user_id: int
     stack: int
+    status: PlayerStatus = PlayerStatus.WAITING
     hole_cards: list[Card] = field(default_factory=list)
     current_bet: int = 0
     total_contribution: int = 0
@@ -24,3 +31,6 @@ class PokerPlayer:
 
         if self.stack < 0:
             raise ValueError("stack must be a non-negative integer")
+        
+        if not isinstance(self.status, PlayerStatus):
+            raise TypeError("status must be a PlayerStatus")

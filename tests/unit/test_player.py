@@ -1,7 +1,7 @@
 
 import pytest
 
-from poker_bot.game.player import PokerPlayer
+from poker_bot.game.player import PokerPlayer, PlayerStatus
 
 
 def test_player_initializes_with_valid_values():
@@ -9,6 +9,7 @@ def test_player_initializes_with_valid_values():
 
     assert player.user_id == 123
     assert player.stack == 1000
+    assert player.status == PlayerStatus.WAITING
     assert player.hole_cards == []
     assert player.current_bet == 0
     assert player.total_contribution == 0
@@ -44,6 +45,19 @@ def test_player_rejects_negative_stack(stack):
 def test_player_rejects_invalid_stack_type(stack):
     with pytest.raises(TypeError, match="stack must be a non-negative integer"):
         PokerPlayer(user_id=123, stack=stack)
+
+
+@pytest.mark.parametrize("status", list(PlayerStatus))
+def test_player_accepts_all_valid_statuses(status):
+    player = PokerPlayer(user_id=123, stack=1000, status=status)
+
+    assert player.status == status
+
+
+@pytest.mark.parametrize("status", ["waiting", "active", "sitting_out", None, 1])
+def test_player_rejects_invalid_status(status):
+    with pytest.raises(TypeError, match="status must be a PlayerStatus"):
+        PokerPlayer(user_id=123, stack=1000, status=status)
 
 
 def test_players_have_independent_hole_card_lists():
