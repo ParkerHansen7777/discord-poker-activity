@@ -93,9 +93,18 @@ class PokerTable:
         if any(existing.user_id == player.user_id for existing in self.players):
             raise ValueError("player already seated at table")
 
-        
         player.status = PlayerStatus.WAITING
         self.players.append(player)
 
+    def sit_out(self, user_id: int):
+        self._validate_pos_int(user_id, "user_id")
 
-        
+        player = next(
+            (p for p in self.players if p.user_id == user_id),
+            None
+        )
+
+        if player is None:
+            raise ValueError("player is not seated at table")
+
+        player.status = PlayerStatus.SITTING_OUT
