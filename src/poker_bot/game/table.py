@@ -218,4 +218,46 @@ class PokerTable:
         if sb_pos is not None:
             return(self.players[d_pos], self.players[sb_pos], self.players[bb_pos])
 
-        else: return(self.players[d_pos], self.players[d_pos], self.players[bb_pos])
+        else: 
+            return(self.players[d_pos], self.players[d_pos], self.players[bb_pos])
+
+    def post_blinds(self, small_blind, big_blind):
+
+        if self.state is not TableState.IN_PROGRESS:
+            raise ValueError("table does not have a hand in progress")
+
+        if not isinstance(small_blind, PokerPlayer) or not isinstance(big_blind, PokerPlayer):
+            raise TypeError("both blind players must be of type PokerPlayer")
+
+        if small_blind is big_blind:
+            raise ValueError("both blind players must be two seperate players")
+
+        if not any(p is small_blind for p in self.players) or not any(p is big_blind for p in self.players):
+            raise ValueError("both blind players must both be seated at table")
+
+        if small_blind.status is not PlayerStatus.ACTIVE or big_blind.status is not PlayerStatus.ACTIVE:
+            raise ValueError("both blind players must both be active")
+
+        if small_blind.all_in or big_blind.all_in:
+            raise ValueError("small_blind and/or big_blind must not be all-in")
+
+        
+        
+        sb_contribution = min(small_blind.stack, self.small_blind)
+        
+        small_blind.current_bet += sb_contribution
+        small_blind.total_contribution += sb_contribution
+        small_blind.stack -= sb_contribution
+        if small_blind.stack == 0:
+            small_blind.all_in = True 
+        
+        bb_contribution = min(big_blind.stack, self.big_blind)
+                
+        big_blind.current_bet += bb_contribution
+        big_blind.total_contribution += bb_contribution
+        big_blind.stack -= bb_contribution
+        if big_blind.stack == 0:
+            big_blind.all_in = True 
+        
+        self.pot += (sb_contribution + bb_contribution)
+
