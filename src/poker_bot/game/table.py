@@ -177,6 +177,45 @@ class PokerTable:
                 player.all_in = False
 
         self.state = TableState.IN_PROGRESS
-        
 
+    def _assign_helper(self, value):
+        value %= len(self.players)
+
+        while self.players[value].status != PlayerStatus.ACTIVE or self.players[value].stack == 0:
+
+            value +=1
+            value %= len(self.players)
+        return value
+    
+    def assign_positions(self):
+        if self.state is not TableState.IN_PROGRESS:
+            raise ValueError("table must be in progress to assign positions")
         
+        sb_pos, bb_pos = None, None
+        d_pos = self.dealer_position + 1
+
+        eligible_players = [
+                    player for player in self.players
+                    if player.status is PlayerStatus.ACTIVE and player.stack > 0
+                ]
+
+        if len(eligible_players) < 2:
+            raise ValueError("not enough eligible players")
+
+        d_pos = self._assign_helper(d_pos)
+
+        if len(eligible_players) > 2:
+            sb_pos = d_pos + 1
+
+            sb_pos = self._assign_helper(sb_pos)
+            
+            bb_pos = sb_pos + 1
+        else:
+            bb_pos = d_pos + 1
+        
+        bb_pos = self._assign_helper(bb_pos)
+
+        if sb_pos is not None:
+            return(self.players[d_pos], self.players[sb_pos], self.players[bb_pos])
+
+        else: return(self.players[d_pos], self.players[d_pos], self.players[bb_pos])
