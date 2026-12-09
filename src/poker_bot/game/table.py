@@ -2,6 +2,7 @@ from enum import Enum
 from dataclasses import dataclass, field
 from poker_bot.game.player import PokerPlayer, PlayerStatus
 from poker_bot.game.card import Card
+from poker_bot.game.deck import Deck
 
 class TableState(Enum):
     WAITING = "waiting"
@@ -177,6 +178,12 @@ class PokerTable:
                 player.all_in = False
 
         self.state = TableState.IN_PROGRESS
+        deck = Deck()
+        blind_players = self.assign_positions()
+        
+        self.post_blinds(blind_players[1], blind_players[2])
+        deck.shuffle()
+        self.deal_hole_cards(deck, blind_players[1])
 
     def _assign_helper(self, value):
         value %= len(self.players)
@@ -214,7 +221,8 @@ class PokerTable:
             bb_pos = d_pos + 1
         
         bb_pos = self._assign_helper(bb_pos)
-
+        self.dealer_position = d_pos
+        
         if sb_pos is not None:
             return(self.players[d_pos], self.players[sb_pos], self.players[bb_pos])
 
@@ -261,3 +269,20 @@ class PokerTable:
         
         self.pot += (sb_contribution + bb_contribution)
 
+    def deal_hole_cards(self, deck: Deck, small_blind: PokerPlayer):
+
+        if not isinstance(deck, Deck):
+            raise TypeError("deck must be of type Deck")
+        
+        start_idx = self.players.index(small_blind)
+        
+        for _ in range(2):
+            for offset in range(len(self.players)):
+                idx = (start_idx + offset) % len(self.players)
+                player = self.players[idx]
+
+                if player.status is PlayerStatus.ACTIVE:
+                    player.hole_cards.append(deck.deal(1)[0])
+            
+
+        

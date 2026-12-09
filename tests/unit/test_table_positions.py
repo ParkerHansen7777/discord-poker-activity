@@ -169,7 +169,7 @@ def test_assign_positions_skips_multiple_ineligible_players():
     assert big_blind is players[0]
 
 
-def test_assign_positions_does_not_modify_dealer_position():
+def test_assign_positions_updates_dealer_position():
     players = [
         make_player(1),
         make_player(2),
@@ -180,7 +180,7 @@ def test_assign_positions_does_not_modify_dealer_position():
 
     table.assign_positions()
 
-    assert table.dealer_position == 1
+    assert table.dealer_position == 2
 
 
 def test_assign_positions_does_not_deduct_chips_or_modify_pot():
