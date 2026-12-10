@@ -309,7 +309,24 @@ class PokerTable:
         dealt_cards = deck.deal(4)
         self.burn_cards.append(dealt_cards[0])
         self.community_cards.extend(dealt_cards[1:])
+    
+
+    def deal_turn(self, deck: Deck):
+    
+        if self.state is not TableState.IN_PROGRESS:
+            raise ValueError("table must have active hand in progress")
+
+        if len(self.community_cards) != 3:
+            raise ValueError("community cards must be empty")
+
+        if not isinstance(deck, Deck):
+            raise TypeError("deck must be of type Deck")
         
+        if len(deck.deck) < 2:
+            raise ValueError("not enough cards in deck")
 
-
+        dealt_cards = deck.deal(2)
+        self.burn_cards.append(dealt_cards[0])
+        self.community_cards.extend(dealt_cards[1:])
+            
         

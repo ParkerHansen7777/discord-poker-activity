@@ -99,3 +99,94 @@ def test_deal_flop_rejects_insufficient_deck(table):
     assert len(deck.deck) == original_deck_count
     assert table.burn_cards == []
     assert table.community_cards == []
+
+def test_deal_turn_burns_one_card_and_deals_one(table):
+    deck = Deck()
+    table.deal_flop(deck)
+
+    table.deal_turn(deck)
+
+    assert len(table.burn_cards) == 2
+    assert len(table.community_cards) == 4
+
+
+def test_deal_turn_removes_two_cards_from_deck(table):
+    deck = Deck()
+    table.deal_flop(deck)
+    initial_count = len(deck.deck)
+
+    table.deal_turn(deck)
+
+    assert len(deck.deck) == initial_count - 2
+
+
+def test_deal_turn_cards_are_unique(table):
+    deck = Deck()
+    table.deal_flop(deck)
+
+    table.deal_turn(deck)
+
+    dealt_cards = table.burn_cards + table.community_cards
+    assert len(dealt_cards) == len(set(dealt_cards))
+
+
+def test_deal_turn_requires_hand_in_progress(table):
+    deck = Deck()
+    table.deal_flop(deck)
+    table.state = TableState.WAITING
+
+    original_deck_count = len(deck.deck)
+
+    with pytest.raises(ValueError):
+        table.deal_turn(deck)
+
+    assert len(deck.deck) == original_deck_count
+    assert len(table.community_cards) == 3
+    assert len(table.burn_cards) == 1
+
+
+def test_deal_turn_requires_flop(table):
+    deck = Deck()
+
+    with pytest.raises(ValueError):
+        table.deal_turn(deck)
+
+    assert table.community_cards == []
+    assert table.burn_cards == []
+
+
+def test_deal_turn_rejects_already_dealt_turn(table):
+    deck = Deck()
+    table.deal_flop(deck)
+    table.deal_turn(deck)
+
+    original_deck_count = len(deck.deck)
+
+    with pytest.raises(ValueError):
+        table.deal_turn(deck)
+
+    assert len(deck.deck) == original_deck_count
+    assert len(table.community_cards) == 4
+    assert len(table.burn_cards) == 2
+
+
+def test_deal_turn_requires_deck_instance(table):
+    table.community_cards = [Deck().deal(1)[0] for _ in range(3)]
+
+    with pytest.raises(TypeError):
+        table.deal_turn("not a deck")
+
+
+def test_deal_turn_rejects_insufficient_deck(table):
+    deck = Deck()
+    table.deal_flop(deck)
+    deck.deal(47)
+
+    original_deck_count = len(deck.deck)
+
+    with pytest.raises(ValueError):
+        table.deal_turn(deck)
+
+    assert len(deck.deck) == original_deck_count
+    assert len(table.community_cards) == 3
+    assert len(table.burn_cards) == 1
