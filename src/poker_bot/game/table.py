@@ -16,6 +16,7 @@ class PokerTable:
     big_blind: int
     players: list[PokerPlayer] = field(default_factory=list)
     community_cards: list[Card] = field(default_factory=list)
+    burn_cards: list[Card] = field(default_factory=list)
     pot: int = 0
     dealer_position: int = 0
     max_players: int = 9
@@ -77,6 +78,12 @@ class PokerTable:
 
         if not all(isinstance(card, Card) for card in self.community_cards):
             raise TypeError("community_cards, must be a list containing only Card objects")
+
+        if not isinstance(self.burn_cards, list):
+            raise TypeError("burn_cards, must be a list containing only Card objects")
+
+        if not all(isinstance(card, Card) for card in self.burn_cards):
+            raise TypeError("burn_cards, must be a list containing only Card objects")
         
         self._validate_non_negative_int(self.pot, "pot")
         self._validate_non_negative_int(self.dealer_position, "dealer_position")
@@ -167,6 +174,7 @@ class PokerTable:
 
         self.pot = 0
         self.community_cards = []
+        self.burn_cards = []
         
         for player in eligible_players:
             if player.status is PlayerStatus.WAITING:
@@ -283,6 +291,25 @@ class PokerTable:
 
                 if player.status is PlayerStatus.ACTIVE:
                     player.hole_cards.append(deck.deal(1)[0])
-            
+
+    def deal_flop(self, deck: Deck):
+
+        if self.state is not TableState.IN_PROGRESS:
+            raise ValueError("table must have active hand in progress")
+
+        if self.community_cards:
+            raise ValueError("community cards must be empty")
+
+        if not isinstance(deck, Deck):
+            raise TypeError("deck must be of type Deck")
+        
+        if len(deck.deck) < 4:
+            raise ValueError("not enough cards in deck")
+
+        dealt_cards = deck.deal(4)
+        self.burn_cards.append(dealt_cards[0])
+        self.community_cards.extend(dealt_cards[1:])
+        
+
 
         
