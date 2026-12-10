@@ -1,5 +1,5 @@
 import pytest
-
+from poker_bot.game.card import Card, Rank, Suit
 from poker_bot.game.player import PokerPlayer
 from poker_bot.game.table import PokerTable, TableState
 from poker_bot.game.deck import Deck
@@ -190,3 +190,87 @@ def test_deal_turn_rejects_insufficient_deck(table):
     assert len(deck.deck) == original_deck_count
     assert len(table.community_cards) == 3
     assert len(table.burn_cards) == 1
+
+def test_deal_river(table):
+    deck = Deck()
+    table.deal_flop(deck)
+    table.deal_turn(deck)
+
+    original_deck_count = len(deck.deck)
+    original_burn_count = len(table.burn_cards)
+
+    table.deal_river(deck)
+
+    assert len(table.community_cards) == 5
+    assert len(table.burn_cards) == original_burn_count + 1
+    assert len(deck.deck) == original_deck_count - 2
+
+
+def test_deal_river_cards_are_unique(table):
+    deck = Deck()
+    table.deal_flop(deck)
+    table.deal_turn(deck)
+    table.deal_river(deck)
+
+    all_cards = (
+        table.community_cards
+        + table.burn_cards
+    )
+
+    assert len(all_cards) == len(set(all_cards))
+
+
+def test_deal_river_requires_active_hand(table):
+    deck = Deck()
+
+    with pytest.raises(ValueError):
+        table.deal_river(deck)
+
+
+def test_deal_river_requires_four_community_cards(table):
+    deck = Deck()
+    table.state = TableState.IN_PROGRESS
+
+    with pytest.raises(ValueError):
+        table.deal_river(deck)
+
+
+def test_deal_river_rejects_invalid_deck(table):
+    table.state = TableState.IN_PROGRESS
+    table.community_cards = [
+        Card(Rank.ACE, Suit.SPADES),
+        Card(Rank.KING, Suit.SPADES),
+        Card(Rank.QUEEN, Suit.SPADES),
+        Card(Rank.JACK, Suit.SPADES),
+    ]
+
+    with pytest.raises(TypeError):
+        table.deal_river("not a deck")
+
+
+def test_deal_river_rejects_insufficient_deck(table):
+    deck = Deck()
+    table.deal_flop(deck)
+    table.deal_turn(deck)
+    deck.deal(45)  # Leaves one card
+
+    original_deck_count = len(deck.deck)
+
+    with pytest.raises(ValueError):
+        table.deal_river(deck)
+
+    assert len(deck.deck) == original_deck_count
+    assert len(table.community_cards) == 4
+    assert len(table.burn_cards) == 2
+
+
+def test_deal_river_cannot_be_dealt_twice(table):
+    deck = Deck()
+    table.deal_flop(deck)
+    table.deal_turn(deck)
+    table.deal_river(deck)
+
+    with pytest.raises(ValueError):
+        table.deal_river(deck)
+
+    assert len(table.community_cards) == 5
